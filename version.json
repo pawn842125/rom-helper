@@ -1,19 +1,19 @@
 {
- "version": "2026.11.27",
- "notes": "【2026.11.27 更新內容】\n\n■ 新功能\n・開帳號：可以把常用的帳號存成「群組」（例如 001～006 一組），按群組就自動勾好，直接按開始\n・萬物石：遇到突然跳出的「協助邀請」等視窗，會自動按右上角 ✕ 關掉再繼續（只按 ✕，不會按確認）\n\n■ 修正\n・萬物石：卡普拉頭上的對話框會隨角色站遠站近變大變小，現在會自動用不同大小去找\n・萬物石：點「倉庫服務」有時會點到地板讓角色走掉 → 改成等選單完全出現、停好了才點\n・萬物石：煤炭或鋼鐵存不進倉庫時會停下來提醒，不會再默默跳過\n・按停止／F12 時會寫清楚「已停止，完成幾輪」，不會再出現空白的「發生錯誤：」\n・開帳號視窗的資料夾名稱太長被切掉（看不出是 ROM Classic1 還是 10）→ 已修正",
- "published": "2026-11-27 18:02",
+ "version": "2026.12.03e",
+ "notes": "【2026.12.03e 更新內容】\n\n■ 新功能\n・新分頁「飛王」：時間到自動按蒼蠅翅膀找王\n  - MVP（整點）、MINI（整點和 30 分）可以分開勾\n  - 飛到王旁邊，自動戰鬥會自己變藍，程式就知道找到了；打完打開 MVP 面板看次數有沒有變\n  - 每天上限自己填（一般 MVP 5、MINI 10；有坐騎的角色 6、11），打滿就不飛，早上 6 點重置\n  - 多開只要選隊長，隊員開著「跟隨」就好\n  - 蒼蠅翅膀預設放 F3；第一次先到「校正 → 飛王（MVP）」抓圖，再按「現在飛一次（測試）」\n・自動排列視窗：可以勾「從下面開始排」，1 號在左下、往上排（預設不勾，跟以前一樣）\n\n■ 修正\n・萬物石：存煤炭、鋼鐵改成「點一下 → 按存入」，不再點兩下（有些電腦點兩下沒反應）\n  → 要到「校正 → 萬物石」多抓一張「存入」按鈕\n・萬物石：按「存入」前會等說明視窗完全出現，並點在按鈕正中間，不會再點到外面",
+ "published": "2026-12-03 15:04",
  "files": {
   "rom_daily.py": {
-   "sha256": "4898bab087dc25a4e72da4c0308daf3ec8e4a13592792b7c5379538f430eec83",
-   "size": 170473
+   "sha256": "65199d794370f96b11ef475d21717143dc06fca531cee6b50599389c2f803497",
+   "size": 171032
   },
   "rom_party.py": {
-   "sha256": "ae23f06e7379ce6357a09e3cf765642dc5e0f74dca434cfad18fab2189148d74",
-   "size": 94322
+   "sha256": "a1a25963b53bb84d77fb2fd75adbc19e2f648b3594c22041d7b15323d10e2b71",
+   "size": 113602
   },
   "gui.pyw": {
-   "sha256": "69fdc6bdf5254691763cdabab27433a7d31ba96296b7fffd9bab8a148a0da8fb",
-   "size": 178106
+   "sha256": "7ece5dea7a6291c55369c8b4c14b45c70b3c25b79ed6dd0bb50932025b12a264",
+   "size": 189009
   },
   "account_switch.pyw": {
    "sha256": "a0a6dd424fceb3ec1a9d9d11eadf403fa79e94bd0fec71a65b087c81fcd0e959",
@@ -24,6 +24,8 @@
   "官方": {
    "abandon_btn.png": "7679cd3e2cc7c91efdd0ff1234aa72afdec3eea6076d983757a69e38d715d09b",
    "abandon_confirm.png": "fe76a055705fa7d009d9fdcce947a9f76c5e773a6bf401a3c99d9333a26f85fe",
+   "auto_off.png": "2a82918c2eb690a83c524360e0c29c2c38bbcc0ef8a44e7dfd39e315d35072e1",
+   "auto_on.png": "2d18ee83c65e4a8ae238954bde102adb0468d616f348231e027a1ce4adf98b86",
    "back_btn_2.png": "1c2d7d6ca7294e0ac2be4d504b7aef68808cc12b5b5d7780c669bb72a8419823",
    "back_btn_3.png": "a58f10b0bd9e963f75a38ea411c0b5ac6bbee3e42049b24e8fe3591573b216b0",
    "back_btn_4.png": "a051aa2178daa078f169743ec5d7a7911d48b50330572340023ca4e87851490c",
@@ -75,6 +77,9 @@
    "lv20_tab.png": "743b6f87abe77c8ba8e57f4868fd5c1f5c11f6ac6e4c4622bb4427b6e196418c",
    "main_mark.png": "36a4c78460338b9d513b521458c915e008af38a5c32dcce72144c0fd23ce3732",
    "menu_settings.png": "2f142ba76025f68d9a3d861450d4ce9d7dc6fac272199be3925b3e5cbb3d97b5",
+   "mini_count_icon.png": "15397d160b41efcb548ac294fde4ed17962debabd570c5dfaf0b8d923bc7dd0e",
+   "mvp_count_icon.png": "ef7136b9029f09b430c1dc0c512c74e3d2c34bd79f5ee19fcfd41e8cfdc00bf9",
+   "mvp_menu.png": "eb5749efe97bd57752091f9d75ae1d28ec01f1c64d406ad410b3fe97326bede1",
    "pet_gift.png": "e3822481f82fed702ae3baa6f88b33efeedbf26545ad9ed8bbca178518176d45",
    "pet_gift_2.png": "16af2eb01167fceebc4a1feadc1e44f345d06b8fab8d0640e8f520d1e820a318",
    "pet_gift_3.png": "90e082677d20b483dd00712b2a472bd472d680fa39a2c068909fba17239016ff",
@@ -102,7 +107,7 @@
    "sweep_disabled.png": "e4177754ae4dd79cb37f839026d3f131799472279da03695eb56744c32d9f62d",
    "sweep_gift.png": "65533869cc0f9d6347f596af4bc0030fcac18c40c2febda2fd0925f3acec3d58",
    "ticket_icon.png": "d0f2c39205487b7b45468f09b80ac4b2235ca8765bfded62a45e1d9c81a32414",
-   "title_start.png": "166a98128c007aa34b4ab16ce5551340d0337488b57ae545fe2566203147acfc",
+   "title_start.png": "167a68107afb23ecde4f1e8c126c4ade81ca517d40172d675ba3d20ea3963e00",
    "wan_coal.png": "7fce77a69c20b7764ce07c8218b4d2d90274217907e14509dc696e38893549bf",
    "wan_coal_2.png": "62c34d6038254ebbf8cbed8321678f36cc4836c48c6cd15e34138055e4b5a817",
    "wan_enhance.png": "ee0ceefd4f03f22df652fe98a882e2f3d062664db5b9cbf4f47e3974e08fc432",
@@ -466,5 +471,5 @@
    ]
   }
  },
- "commit": "9073d5039f86cc572054db7c1ec4a684334e839d"
+ "commit": "3a70adf41d22d1c72732574d6caf23d4729b9131"
 }
