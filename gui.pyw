@@ -29,7 +29,7 @@ import zipfile
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-__version__ = "2026.11.27"
+__version__ = "2026.12.03e"
 
 # 需要另外裝的套件：import 名稱 → pip 安裝名稱
 _PIP_NAMES = {"cv2": "opencv-python", "pyautogui": "pyautogui", "PIL": "pillow",
@@ -274,6 +274,17 @@ CALIB_GROUPS = [
           "右下角的數量會一直變，框到就會認不到）", (40, 28), "btn", "feat"),
          ("tmpl", "fuel_full.png", "點燃料後「每日獲取上限：2000/2000」裡的 2000/2000", (50, 16), "btn", "feat"),
      ]},
+    {"title": "飛王（MVP）",
+     "how": "主畫面右下自動戰鬥開著、關著各抓一張（找王就是看它有沒有自己變藍）；點「更多」抓 MVP 圖示；"
+            "打開 MVP 面板抓上方兩個骷髏圖示（王冠的是 MVP、另一個是 MINI，要打哪種抓哪種）",
+     "items": [
+         ("tmpl", "auto_on.png", "右下角自動戰鬥「Auto」開著（藍色；框整顆圓形按鈕）", (52, 52), "btn", "feat"),
+         ("tmpl", "auto_off.png", "右下角自動戰鬥「Auto」關著（透明；框整顆圓形按鈕）", (52, 52), "btn", "feat"),
+         ("tmpl", "mvp_menu.png", "點「更多」後選單裡的「MVP」（骷髏圖示加下面的字）", (56, 56), "btn", "feat"),
+         ("tmpl", "mvp_count_icon.png", "MVP 面板上方「今日剩餘獎勵次數」右邊第一個王冠骷髏圖示（只框圖示，不要框到後面的 0/5；打 MVP 才需要）", (26, 26), "btn", False),
+         ("tmpl", "mini_count_icon.png", "MVP 面板上方第二個骷髏圖示（MINI，後面是 0/10；只框圖示；打 MINI 才需要）", (26, 26), "btn", False),
+         ("point", "mvp_fly_slot", "快捷列上蒼蠅翅膀那一格（選用：飛王分頁「按鍵」沒填時才用點的）", False),
+     ]},
     {"title": "萬物石（防禦手套）",
      "how": "照順序到這些畫面抓：包包（打開就是 All）→ 點防禦手套 → 強化 → 升級頁 → 升級完 → 交易所我要出售（點升級過的手套）→ "
             "按上架跳出移除 → 主畫面卡普拉 → 倉庫畫面。交易所位置沿用「一鍵上架」那組。圖都只框按鈕或字本身",
@@ -299,6 +310,7 @@ CALIB_GROUPS = [
          ("point", "wan_shared_tab", "倉庫畫面最左邊直排的「通用倉庫」分頁（煤炭鋼鐵要存在這裡）", "feat"),
          ("tmpl", "wan_coal.png", "倉庫畫面右邊包包裡的煤炭（剛拿回來左上角有紅色 New：框圖示中間偏下、避開左上角 New 和右下角數量；在跑的時候抓）", (36, 28), "btn", "feat"),
          ("tmpl", "wan_steel.png", "倉庫畫面右邊包包裡的鋼鐵（剛拿回來左上角有紅色 New：框圖示中間偏下、避開左上角 New 和右下角數量；在跑的時候抓）", (36, 28), "btn", "feat"),
+         ("tmpl", "wan_deposit_btn.png", "倉庫畫面點一下包包的煤炭後，說明視窗下方黃色「存入」", (100, 34), "btn", "feat"),
      ]},
     {"title": "組隊輪替",
      "how": "各項目說明有寫在哪個畫面。好友 ❤ 最愛裡只放隊長",
@@ -816,6 +828,8 @@ class App:
         nb.add(self.tab_party, text="  組隊輪替  ")
         self.tab_wan = ttk.Frame(nb)
         nb.add(self.tab_wan, text="  萬物石  ")
+        self.tab_mvp = ttk.Frame(nb)
+        nb.add(self.tab_mvp, text="  飛王  ")
         calib_holder = ScrollFrame(nb)
         nb.add(calib_holder, text="  校正  ")
         self.tab_calib = calib_holder.inner
@@ -828,6 +842,7 @@ class App:
         self._build_party()
         self._build_fuel()
         self._build_wan()
+        self._build_mvp()
         self._build_settings()
 
         self.status = tk.StringVar(value=f"待命中（執行中按 {rd.STOP_KEY.upper()} 可立刻停止）　｜　版本 {__version__}")
@@ -966,6 +981,17 @@ class App:
         cols_box = ttk.Spinbox(m2, from_=0, to=8, width=3, textvariable=self.arrange_cols)
         cols_box.pack(side="left")
         ttk.Label(m2, text="ⓘ", foreground="#1a5fb4").pack(side="left", padx=(4, 0))
+        self.arrange_bottom = tk.BooleanVar(value=bool(load_shared().get("arrange_bottom", False)))
+
+        def save_bottom(*_):
+            sh = load_shared()
+            sh["arrange_bottom"] = bool(self.arrange_bottom.get())
+            save_shared(sh)
+        self.arrange_bottom.trace_add("write", save_bottom)
+        bottom_cb = ttk.Checkbutton(m2, text="從下面開始排", variable=self.arrange_bottom)
+        bottom_cb.pack(side="left", padx=(10, 0))
+        Tooltip(bottom_cb, "勾了：1 號在左下，往右排滿再往上一列（視窗少的時候下面排滿、上面空出來）。\n"
+                           "沒勾：1 號在左上，往下排。開帳號開完自動排列也照這個。")
         tip = ("自動排列視窗的欄數。0 = 自動挑視窗最大的排法。\n"
                "視窗會保持遊戲原本比例；排好後視窗編號 = 資料夾編號。\n"
                "跑到螢幕外面、叫不出來的視窗，按這個也會被拉回來。")
@@ -1032,9 +1058,10 @@ class App:
             cols = int(self.arrange_cols.get())
         except ValueError:
             cols = 0
+        bottom = bool(self.arrange_bottom.get())
         # 放到背景做（跟其他工作同一套），GUI 不會被遊戲視窗拖住而「沒有回應」
         def job():
-            if rd.arrange_windows(cols=cols, log=print):
+            if rd.arrange_windows(cols=cols, log=print, from_bottom=bottom):
                 print("排好了。按「標示視窗編號」確認。")
         self.start(job, "排列視窗中")
 
@@ -1377,7 +1404,8 @@ class App:
                 cols = int(self.arrange_cols.get() or 0)
             except ValueError:
                 cols = 0
-            self.start(lambda: rp.open_accounts(plan, cols), "開帳號中，請勿操作滑鼠鍵盤")
+            bottom = bool(self.arrange_bottom.get())
+            self.start(lambda: rp.open_accounts(plan, cols, bottom), "開帳號中，請勿操作滑鼠鍵盤")
 
         bar = ttk.Frame(body)
         bar.grid(row=len(names) + 3, column=0, columnspan=4, sticky="e", pady=(12, 0))
@@ -2104,6 +2132,128 @@ class App:
     # ==================================================================
     # 組隊輪替
     # ==================================================================
+    def _build_mvp(self):
+        """飛王：每個整點飛蒼蠅翅膀找 MVP（2026.12.03）。"""
+        f = self.tab_mvp
+        ttk.Label(f, text="時間到：關自動戰鬥 → 按蒼蠅翅膀 → 飛到王旁邊自動戰鬥會自己變藍（遊戲自動鎖定）→ 等幾秒 → "
+                          "關自動戰鬥 → 打開「更多 → MVP」看次數有沒有變，沒變就繼續飛。MVP 整點出、MINI 整點和 30 分出；"
+                          "整點兩種都要的話打到一隻會繼續找另一隻。打到上限就不找那一種，早上 6 點重置。\n"
+                          "多開只要選隊長，隊員開著「跟隨」就好。開始前：隊長在王的地圖、蒼蠅翅膀放在快捷列 F3（蝴蝶翅膀／回程不要放 F3）。"
+                          "第一次先到「校正 → 飛王（MVP）」抓好，再按「現在飛一次（測試）」看看。等整點的時候電腦可以用，"
+                          "時間到程式會接手滑鼠。按 F12 停止。",
+                  foreground="#666", wraplength=660, justify="left").pack(fill="x", padx=8, pady=(8, 4))
+        box = ttk.LabelFrame(f, text="設定", padding=8)
+        box.pack(fill="x", padx=8, pady=4)
+        shared = load_shared()
+        ttk.Label(box, text="用哪個視窗：").grid(row=0, column=0, sticky="w")
+        self.mvp_win = tk.StringVar(value=shared.get("mvp_window", ""))
+        self.mvp_combo = ttk.Combobox(box, textvariable=self.mvp_win, state="readonly", width=22)
+        self.mvp_combo.grid(row=0, column=1, sticky="w", padx=4)
+        ttk.Button(box, text="重新整理", command=self.mvp_refresh).grid(row=0, column=2, padx=4, sticky="w")
+        ttk.Label(box, text="蒼蠅翅膀按的鍵：").grid(row=1, column=0, sticky="w", pady=(6, 0))
+        self.mvp_key = tk.StringVar(value=str(shared.get("mvp_key", "f3")))
+        ttk.Entry(box, textvariable=self.mvp_key, width=6).grid(row=1, column=1, sticky="w", padx=4, pady=(6, 0))
+        ttk.Label(box, text="（空白＝改點校正的快捷列位置）", foreground="#666").grid(row=1, column=2, sticky="w", pady=(6, 0))
+        ttk.Label(box, text="找到王後等幾秒：").grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self.mvp_fight = tk.StringVar(value=str(shared.get("mvp_fight_secs", int(rp.MVP_FIGHT_SECS))))
+        ttk.Spinbox(box, from_=3, to=300, width=4, textvariable=self.mvp_fight).grid(
+            row=3, column=1, sticky="w", padx=4, pady=(6, 0))
+        ttk.Label(box, text="秒（自動戰鬥變藍後等這麼久再關掉看次數；王比較耐打就調長）", foreground="#666").grid(
+            row=3, column=2, sticky="w", pady=(6, 0))
+        ttk.Label(box, text="要打哪些：").grid(row=2, column=0, sticky="nw", pady=(6, 0))
+        rows = ttk.Frame(box)
+        rows.grid(row=2, column=1, columnspan=2, sticky="w", pady=(6, 0))
+        self.mvp_do, self.mvp_cnt, self.mvp_lim = {}, {}, {}
+        for i, (k, what) in enumerate((("mvp", "整點"), ("mini", "整點和 30 分"))):
+            name, daily = rp.BOSS_KINDS[k][0], rp.BOSS_KINDS[k][1]
+            self.mvp_do[k] = tk.BooleanVar(value=bool(shared.get(f"mvp_do_{k}", k == "mvp")))
+            ttk.Checkbutton(rows, text=f"打 {name}（{what}）", variable=self.mvp_do[k], width=18).grid(
+                row=i, column=0, sticky="w")
+            ttk.Label(rows, text="今天已打").grid(row=i, column=1, sticky="w", padx=(8, 2))
+            self.mvp_cnt[k] = tk.StringVar(value=str(rp.boss_kills(k)))
+            ttk.Spinbox(rows, from_=0, to=30, width=4, textvariable=self.mvp_cnt[k]).grid(row=i, column=2, sticky="w")
+            ttk.Label(rows, text="/ 上限").grid(row=i, column=3, sticky="w", padx=(4, 2))
+            self.mvp_lim[k] = tk.StringVar(value=str(shared.get(f"mvp_limit_{k}", daily)))
+            ttk.Spinbox(rows, from_=1, to=30, width=4, textvariable=self.mvp_lim[k]).grid(row=i, column=4, sticky="w")
+        ttk.Label(rows, text="（上限：一般 MVP 5、MINI 10；有坐騎的角色 6、11，換隊長記得改）\n"
+                             "（今天已打：自己手動打過、或換了別隻當隊長，先改數字；早上 6 點自動歸零）",
+                  foreground="#666", justify="left").grid(row=2, column=0, columnspan=5, sticky="w")
+        self.mvp_kills = self.mvp_cnt["mvp"]
+        bar = ttk.Frame(f, padding=(8, 4))
+        bar.pack(fill="x")
+        self.btn_mvp = ttk.Button(bar, text="開始（時間到就飛）", command=lambda: self.mvp_start(False))
+        self.btn_mvp.pack(side="left")
+        self.btn_mvp_test = ttk.Button(bar, text="現在飛一次（測試）", command=lambda: self.mvp_start(True))
+        self.btn_mvp_test.pack(side="left", padx=6)
+        self.btn_mvp_stop = ttk.Button(bar, text="停止", width=8, command=self.stop, state="disabled")
+        self.btn_mvp_stop.pack(side="left")
+        ttk.Button(bar, text="清除紀錄", command=lambda: self.mvp_log.delete("1.0", "end")).pack(side="right")
+        ttk.Button(bar, text="打包問題回報", command=self.pack_report).pack(side="right", padx=6)
+        frame = ttk.Frame(f)
+        frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        self.mvp_log = tk.Text(frame, wrap="word", font=("Consolas", 10),
+                               bg="#1e1e1e", fg="#d4d4d4", insertbackground="#d4d4d4")
+        sb = ttk.Scrollbar(frame, command=self.mvp_log.yview)
+        self.mvp_log.configure(yscrollcommand=sb.set)
+        self.mvp_log.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        for tag, col in (("ok", "#6ac46a"), ("bad", "#e06c6c"), ("head", "#6cb6ff"), ("warn", "#e0b060")):
+            self.mvp_log.tag_config(tag, foreground=col)
+        self.mvp_refresh()
+
+    def mvp_refresh(self):
+        try:
+            names = [rd.window_label(h) for h in rd.find_windows()]
+        except Exception:
+            names = []
+        self.mvp_combo.configure(values=names)
+        if names and self.mvp_win.get() not in names:
+            self.mvp_win.set(names[0])
+        try:
+            for k, v in self.mvp_cnt.items():
+                v.set(str(rp.boss_kills(k)))
+        except Exception:
+            pass
+
+    def mvp_start(self, test):
+        if not self._idle("開始"):
+            return
+        name = self.mvp_win.get()
+        hwnd = next((h for h in rd.find_windows() if rd.window_label(h) == name), None)
+        if not hwnd:
+            messagebox.showinfo("找不到視窗", "請先選要飛王的視窗（遊戲要開著）。")
+            return
+        key = self.mvp_key.get().strip().lower()
+        if key and key not in pyautogui_keys():
+            messagebox.showinfo("按鍵不對", f"「{key}」不是認得的按鍵，請填像 f3 這樣，或留空白改點快捷列。")
+            return
+        if key in ("f2", "f4") and not messagebox.askyesno(
+                "確定是蒼蠅翅膀嗎？", f"{key.upper()} 通常放蝴蝶翅膀／回程，按了會飛回城。\n確定 {key.upper()} 是蒼蠅翅膀嗎？"):
+            return
+        kinds = [k for k, v in self.mvp_do.items() if v.get()]
+        if not kinds:
+            messagebox.showinfo("沒有勾", "「打 MVP」「打 MINI」至少要勾一個。")
+            return
+        try:
+            limits = {k: max(1, min(30, int(v.get()))) for k, v in self.mvp_lim.items()}
+            for k, v in self.mvp_cnt.items():
+                rp.boss_set_kills(k, max(0, min(limits[k], int(v.get()))))
+            fight = max(3, min(300, int(float(self.mvp_fight.get()))))
+        except ValueError:
+            messagebox.showinfo("數字不對", "今天已打幾隻、上限、等幾秒都要填數字。")
+            return
+        sh = load_shared()
+        sh["mvp_window"], sh["mvp_key"], sh["mvp_fight_secs"] = name, key, fight
+        for k, v in self.mvp_do.items():
+            sh[f"mvp_do_{k}"] = bool(v.get())
+            sh[f"mvp_limit_{k}"] = limits[k]
+        save_shared(sh)
+        if self.fixed_hwnd:
+            self.unfix_window()
+        self.mvp_log.delete("1.0", "end")
+        self.start(lambda: rp.mvp_run(hwnd, key, test, fight, kinds, limits), "飛王中（時間到程式會接手滑鼠）",
+                   target=self.mvp_log)
+
     def _build_wan(self):
         """萬物石換材料：選一個視窗、跑幾輪（2026.11.25，使用者要獨立分頁）。"""
         f = self.tab_wan
@@ -3105,6 +3255,9 @@ class App:
         self.btn_fuel_set.configure(state=state)
         self.btn_open_acc.configure(state=state)
         self.btn_wan.configure(state=state)
+        self.btn_mvp.configure(state=state)
+        self.btn_mvp_test.configure(state=state)
+        self.btn_mvp_stop.configure(state="normal" if on else "disabled")
         self.btn_wan_stop.configure(state="normal" if on else "disabled")
         self.btn_fuel_stop.configure(state="normal" if on else "disabled")
         self.status.set((label + f"　｜　按 {rd.STOP_KEY.upper()} 立刻停止") if on
@@ -3121,6 +3274,7 @@ class App:
     def _log_name(self, box):
         return {id(self.logbox): "控制台", id(getattr(self, "fuel_log", None)): "燃料輪替",
                 id(getattr(self, "wan_log", None)): "萬物石",
+                id(getattr(self, "mvp_log", None)): "飛王",
                 id(getattr(self, "party_log", None)): "組隊輪替"}.get(id(box), "紀錄")
 
     def save_log_file(self, box):
@@ -3202,7 +3356,7 @@ class App:
             with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
                 z.writestr("00_版本和設定.txt", "\n".join(info))
                 for name, box in (("控制台", self.logbox), ("燃料輪替", self.fuel_log), ("組隊輪替", self.party_log),
-                                  ("萬物石", self.wan_log)):
+                                  ("萬物石", self.wan_log), ("飛王", self.mvp_log)):
                     t = box.get("1.0", "end").strip()
                     if t:
                         z.writestr(f"01_畫面上的紀錄_{name}.txt", t + "\n")
