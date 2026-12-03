@@ -68,7 +68,7 @@ SHOT_DIR = os.path.join(PROFILES_DIR, "官方", "shots")
 CONFIG_PATH = os.path.join(PROFILES_DIR, "官方", "config.json")
 
 # ---- 兩個環境共通的基準值（環境預設值和 config 會往上蓋）----
-__version__ = "2026.11.27"
+__version__ = "2026.12.03e"
 
 WINDOW_TITLE = "ROM Classic"     # 遊戲視窗標題，部分符合即可
 WINDOW_EXCLUDE = []              # 標題含這些字的視窗不算遊戲（例如雷電的「多開器」）
@@ -825,7 +825,7 @@ def game_frame(hwnd):
         return 0, 0, ratio
 
 
-def arrange_windows(cols=0, log=print):
+def arrange_windows(cols=0, log=print, from_bottom=False):
     """把所有遊戲視窗排成格子，照安裝資料夾的編號（ROM Classic1、2、3…）依序填。
 
     排完之後「視窗編號 = 資料夾編號」，以後標示視窗、選視窗都不會亂。
@@ -873,16 +873,24 @@ def arrange_windows(cols=0, log=print):
         cols = max(range(1, n + 1), key=game_width)
         rows = math.ceil(n / cols)
         gw = int(game_width(cols))
-    log(f"螢幕可用 {sw}x{sh}，{n} 個視窗排成 {cols} 欄 x {rows} 列，遊戲畫面每個 {gw} 寬（保持原本比例）")
+    log(f"螢幕可用 {sw}x{sh}，{n} 個視窗排成 {cols} 欄 x {rows} 列，遊戲畫面每個 {gw} 寬（保持原本比例）"
+        + ("，從下面開始排（1 號在左下）" if from_bottom else ""))
 
     # 使用者：按自動排列 GUI 會當掉。以前每搬一個都「等那個遊戲視窗回應」，遊戲在讀取／沒回應時 GUI 就跟著卡住。
     # 現在：送出搬移指令就好（非同步，不等回應），全部送完等一下再一個一個檢查有沒有到位（2026.11.06n）。
     user32 = ctypes.windll.user32
     SWP_NOZORDER, SWP_SHOWWINDOW, SWP_ASYNC = 0x0004, 0x0040, 0x4000
     targets = []
+    # 每一列的高度（同一列取最高的）。from_bottom：1 號在左下，第一列貼螢幕最下面，往上一列一列排（使用者要求，2026.11.30）
+    row_hs = []
+    for r in range(rows):
+        row = wins[r * cols:(r + 1) * cols]
+        row_hs.append(max(int(round(gw / frames[h][2])) + frames[h][1] for _, h, _ in row) if row else 0)
     y = top
     for r in range(rows):
         row = wins[r * cols:(r + 1) * cols]
+        if from_bottom:
+            y = bottom - sum(row_hs[:r + 1])
         x, row_h = left, 0
         for k, (_, hwnd, name) in enumerate(row):
             i = r * cols + k
@@ -905,7 +913,8 @@ def arrange_windows(cols=0, log=print):
             except Exception as e:
                 log(f"  {name} 排不動：{e}")
             x += w                                 # 下一個緊接在右邊
-        y += row_h                                 # 下一列接在這列下面
+        if not from_bottom:
+            y += row_h                             # 下一列接在這列下面
 
     # 等遊戲視窗自己處理完搬移（沒回應的不會擋住別人），再檢查
     deadline = time.time() + 3.0
