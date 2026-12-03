@@ -45,7 +45,7 @@ from rom_daily import (back_to_main, click_at, click_box, find_one, grab, has,
 # 設定（config.json 有寫就蓋掉）
 # ---------------------------------------------------------------------------
 
-__version__ = "2026.11.27"
+__version__ = "2026.12.03e"
 
 PARTY_KEY = "t"                  # 隊伍面板
 FRIEND_KEY = "o"                 # 好友面板
@@ -594,6 +594,7 @@ def press_until_moved(tmpl, label, moved, timeout=60.0, first_wait=1.5, gap=3.0)
 WAN_TEMPLATES = ["wan_glove.png", "wan_enhance.png", "wan_stone_on.png", "wan_upgrade_btn.png", "wan_upgraded.png",
                  "wan_glove_up.png", "wan_list_up.png", "wan_list_btn.png", "wan_remove.png",
                  "wan_npc.png", "wan_storage_btn.png", "wan_storage_title.png", "wan_coal.png", "wan_steel.png",
+                 "wan_deposit_btn.png",
                  "exchange_sell_tab.png"]
 WAN_POINTS = ["wan_upgrade_tab", "wan_stone_box", "wan_shared_tab"]
 _WAN_EX_KEY = ""                 # 萬物石開交易所按的鍵（萬物石分頁設定，預設 1；空白＝點快捷列）
@@ -664,14 +665,6 @@ def _wan_need(tmpl, timeout, what, seen=None):
     if seen:
         rd.step(f"{seen}（{box[4]:.2f} 分）")
     return box
-
-
-def _wan_dclick(box):
-    """點兩下（煤炭、鋼鐵在倉庫畫面要點兩下才會存進去）。"""
-    cx, cy = box[0] + box[2] // 2, box[1] + box[3] // 2
-    pyautogui.moveTo(rd.AREA_X + cx, rd.AREA_Y + cy, duration=0.1)
-    pyautogui.click(clicks=2, interval=0.15)
-    rd.nap(1.2)
 
 
 def _wan_right(tmpl):
@@ -1059,6 +1052,34 @@ def _wan_debug_click(box, name):
         rd.step(f"（存標記圖失敗：{e}）")
 
 
+def _yellow_center(screen, box, pad=40):
+    """在框附近找黃色按鈕本身，回傳黃色區域的正中心 (x, y)；找不到回傳 None。
+    朋友的存入圖框得偏下，框的中心落在按鈕下緣（離邊 3 點、又是圓角），點了視窗關掉卻沒存入（2026.11.29d）。"""
+    import cv2
+    import numpy as np
+    x, y, w, h = box[0], box[1], box[2], box[3]
+    H, W = screen.shape[:2]
+    x0, y0, x1, y1 = max(0, x - pad), max(0, y - pad), min(W, x + w + pad), min(H, y + h + pad)
+    reg = screen[y0:y1, x0:x1].astype("int16")
+    b, g, r = reg[..., 0], reg[..., 1], reg[..., 2]
+    m = ((r > 200) & (g > 150) & (b < 140) & (r - b > 90)).astype("uint8")
+    n, _, stats, cent = cv2.connectedComponentsWithStats(m, 8)
+    if n <= 1:
+        return None
+    i = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    if stats[i, cv2.CC_STAT_AREA] < 200:
+        return None
+    return x0 + int(cent[i][0]), y0 + int(cent[i][1])
+
+
+def _press_at(cx, cy, hold=0.08):
+    """移過去、按下、停一下、放開。卡的電腦「按下放開同一瞬間」可能被漏掉（2026.11.29d）。"""
+    pyautogui.moveTo(rd.AREA_X + cx, rd.AREA_Y + cy, duration=0.1)
+    pyautogui.mouseDown()
+    time.sleep(hold)
+    pyautogui.mouseUp()
+
+
 def _wan_deposit():
     """點卡普拉頭上的對話框 → 倉庫服務 → 右邊包包的煤炭、鋼鐵各點兩下存進倉庫。"""
     if not on_main():
@@ -1124,16 +1145,49 @@ def _wan_deposit():
             raise WanStop(f"倉庫畫面右邊包包裡找不到{name}（最像 {score:.2f} 分，要 {rd.MATCH_THRESHOLD:g}）。"
                           f"剛拿回來的{name}左上角會有紅色「New」，抓圖時請框圖示的中間偏下，避開左上角和右下角的數字，"
                           f"在跑的時候（有 New 的狀態）重抓「倉庫畫面右邊包包裡的{name}」（{shot}）")
+        # 點一下 → 說明視窗下方黃色「存入」（使用者：不要點兩下，有的電腦點兩下沒反應；「使用數量」預設就是整疊，2026.11.29b）
+        # 朋友實測：存入一看到就按，三次都沒存進去——跟「倉庫服務」一樣，說明視窗淡入動畫還沒跑完就按，遊戲不收。
+        # 改成：等 1 秒、存入要 0.9 分以上才按；按完視窗還開著就直接再按存入（不要再點煤炭，可能被視窗蓋住）（2026.11.29c）
         for k in range(1, 4):
-            rd.step(f"{name}點兩下存進倉庫（{b[4]:.2f} 分）" + (f"（第 {k} 次）" if k > 1 else ""))
-            _wan_dclick(b)
-            b = _wan_right(tmpl)
-            if not b:
+            if not find_one(grab(), "wan_deposit_btn.png"):
+                rd.step(f"點包包的{name}（{b[4]:.2f} 分）" + (f"（第 {k} 次）" if k > 1 else ""))
+                click_box(b, wait=1.0)
+                if not wait_for("wan_deposit_btn.png", timeout=4.0):
+                    rd.step(f"點了{name}，沒看到說明視窗的「存入」")
+                    b = _wan_right(tmpl) or b
+                    continue
+            rd.step("看到「存入」，等 1 秒讓說明視窗動畫跑完")
+            rd.nap(1.0)
+            dep = None
+            deadline = time.time() + 3.0 * max(0.5, rd.SLOW)
+            while time.time() < deadline and not dep:
+                dep = find_one(grab(), "wan_deposit_btn.png", threshold=0.9)
+                if not dep:
+                    time.sleep(0.3)
+            dep = dep or find_one(grab(), "wan_deposit_btn.png")
+            if not dep:
+                rd.step("「存入」不見了")
+            else:
+                sc = grab()
+                yc = _yellow_center(sc, dep)
+                cx, cy = yc if yc else (dep[0] + dep[2] // 2, dep[1] + dep[3] // 2)
+                _wan_debug_click((cx - 1, cy - 1, 2, 2, dep[4], "_point"), "存入")
+                rd.step(f"按「存入」（{dep[4]:.2f} 分；" + ("點黃色按鈕正中心" if yc else "找不到黃色，點圖的中心") + "）")
+                _press_at(cx, cy)
+                rd.nap(1.2)
+                wait_until(lambda sc: find_one(sc, "wan_deposit_btn.png") is None, 3.0)
+            if not _wan_right(tmpl) and not find_one(grab(), "wan_deposit_btn.png"):
+                rd.step(f"{name}存進倉庫了")
+                b = None
                 break
+            if find_one(grab(), "wan_deposit_btn.png"):
+                rd.step("說明視窗還開著，存入好像沒按到，再按一次")
+            b = _wan_right(tmpl) or b
         else:
             shot = dump_fail("wan_deposit")
             back_to_main()
-            raise WanStop(f"{name}點了 3 次還在包包裡，存不進倉庫（下一輪升級會用到包包裡的材料，先停下來；{shot}）")
+            raise WanStop(f"{name}按了 3 次「存入」還在包包裡，存不進倉庫"
+                          f"（下一輪升級會用到包包裡的材料，先停下來；{shot}）")
     rd.step("煤炭、鋼鐵都存進倉庫了，關掉倉庫")
     back_to_main()
 
@@ -1191,6 +1245,383 @@ def wan_run(hwnd, rounds, ex_key="1"):
 
 
 # ---------------------------------------------------------------------------
+# 飛王（MVP）：整點一到關自動戰鬥 → 按蒼蠅翅膀找王 → 找到開自動戰鬥打 → 王不見了看 MVP 次數有沒有變 →
+# 關自動戰鬥留在原地。MVP 面板上「已打幾次」到 5/5 就今天不飛（早上 6 點重置）（2026.12.03）
+# ---------------------------------------------------------------------------
+
+MVP_TEMPLATES = ["mvp_menu.png", "auto_on.png", "auto_off.png"]
+BOSS_KINDS = {                   # 種類: (名稱, 一天幾次獎勵, 幾分出一次, 面板上那個圖示的模板)
+    "mvp": ("MVP", 5, (0,), "mvp_count_icon.png"),
+    "mini": ("MINI", 10, (0, 30), "mini_count_icon.png"),
+}
+MVP_DAILY = 5                    # （舊名字，GUI 還在用）
+BOSS_LIMITS = {}                 # 使用者在飛王分頁填的上限（本尊有坐騎 MVP 6、MINI 11），沒填用 BOSS_KINDS 的預設（2026.12.03d）
+
+
+def boss_limit(kind):
+    return int(BOSS_LIMITS.get(kind) or BOSS_KINDS[kind][1])
+MVP_RESET_HOUR = 6               # 早上 6 點重置
+MVP_DELAY = 5.0                  # 整點／30 分後等幾秒再開始飛
+MVP_MAX_WINGS = 40               # 每一隻要找的王最多按幾次蒼蠅翅膀
+MVP_SEARCH_MAX = 300.0           # 每一隻要找的王最多飛幾秒（可能被別人打了）
+MVP_WING_WAIT = 1.8              # 按翅膀後等傳送、畫面載入
+MVP_FIGHT_SECS = 10.0            # 自動戰鬥自己變藍（找到王）後等幾秒再關掉、看次數（飛王分頁可改）
+
+
+def _mvp_point(key):
+    v = rd._read_json(rd.CONFIG_PATH).get(key)
+    return tuple(v) if v else None
+
+
+def _blue_ratio(img):
+    """藍色像素比例：自動戰鬥開著是藍色（實測 0.32），關著透明（0.05）。"""
+    c = img.astype("int16")
+    b, r = c[..., 0], c[..., 2]
+    return float(((b - r > 60) & (b > 150)).mean())
+
+
+def _auto_state():
+    """回傳 (開著 True／關著 False／找不到 None, 按鈕框)。先用兩張圖找按鈕位置，再看藍不藍（光比分數分不清，只差顏色）。"""
+    sc = grab()
+    cands = [b for b in (find_one(sc, "auto_on.png", threshold=0.6), find_one(sc, "auto_off.png", threshold=0.6)) if b]
+    if not cands:
+        return None, None
+    box = max(cands, key=lambda b: b[4])
+    x, y, w, h = box[0], box[1], box[2], box[3]
+    now = _blue_ratio(sc[y:y + h, x:x + w])
+    on_ref = _blue_ratio(rd.load_template("auto_on.png"))
+    off_ref = _blue_ratio(rd.load_template("auto_off.png"))
+    return now >= (on_ref + off_ref) / 2, box
+
+
+def _set_auto(on):
+    """把自動戰鬥切成 on，確認切過去才回傳 True（最多試 3 次）。"""
+    want = "開" if on else "關"
+    for k in range(1, 4):
+        state, box = _auto_state()
+        if state is None:
+            rd.step("右下角找不到自動戰鬥按鈕")
+            return False
+        if state == on:
+            if k > 1:
+                rd.step(f"自動戰鬥{want}好了")
+            return True
+        rd.step(f"自動戰鬥目前是{'開' if state else '關'}的，點一下改成{want}" + (f"（第 {k} 次）" if k > 1 else ""))
+        click_box(box, wait=1.0)
+    state, _ = _auto_state()
+    if state == on:
+        rd.step(f"自動戰鬥{want}好了")
+        return True
+    rd.step(f"⚠ 點了 3 次，自動戰鬥還是沒有{want}")
+    return False
+
+
+def _boss_count_region(screen, icon, kind):
+    """MVP 面板上方圖示右邊那個數字（MVP「0/5」、MINI「0/10」比較長）的範圍。"""
+    x, y, w, h = icon[0], icon[1], icon[2], icon[3]
+    x1 = x + int(w * (3.6 if kind == "mvp" else 4.6))
+    return screen[max(0, y - 2):y + h + 2, x + int(w * 1.1):min(screen.shape[1], x1)].copy()
+
+
+def _boss_read_counts(kinds):
+    """打開「更多 → MVP」，回傳 {種類: 次數那一塊的截圖}（之後比前後有沒有變），打不開回傳 None。"""
+    back_to_main()
+    if not rd.open_more_menu():
+        rd.step("「更多」選單打不開")
+        return None
+    m = wait_for("mvp_menu.png", timeout=3.0)
+    if not m:
+        rd.step("「更多」選單裡找不到「MVP」")
+        back_to_main()
+        return None
+    rd.step(f"點「MVP」（{m[4]:.2f} 分）")
+    click_box(m, wait=rd.T_PANEL_MAX)
+    first = BOSS_KINDS[kinds[0]][3]
+    if not wait_for(first, timeout=5.0):
+        rd.step(f"MVP 面板沒打開（找不到 {BOSS_KINDS[kinds[0]][0]} 的圖示）")
+        dump_fail("mvp_panel")
+        back_to_main()
+        return None
+    wait_stable(1.0)
+    sc = grab()
+    out = {}
+    for k in kinds:
+        icon = find_one(sc, BOSS_KINDS[k][3])
+        out[k] = _boss_count_region(sc, icon, k) if icon else None
+        if not icon:
+            rd.step(f"面板上找不到 {BOSS_KINDS[k][0]} 的圖示（{BOSS_KINDS[k][3]}）")
+    rd.step("記下 " + "、".join(BOSS_KINDS[k][0] for k in kinds) + " 次數那一塊")
+    back_to_main()
+    return out
+
+
+def _region_diff(a, b):
+    """前後兩塊「筆畫位置不一樣」的點數：一邊是白色的字（灰階 > 180）、另一邊是底（< 160）才算；
+    字邊緣（160～180）的點不算，避免一點點亮度差就誤判。容許上下左右差 2 點的位移（面板位置可能差一點點），取最小的。
+    以前看灰階差 >60 的點 ≥12：使用者實測 2/5→3/5、2/10→3/10 都被判成沒變（筆畫大部分重疊，只差十幾點），2026.12.03e。"""
+    import cv2
+    import numpy as np
+    if a is None or b is None or not a.size or not b.size:
+        return None
+    if a.shape != b.shape:
+        b = cv2.resize(b, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA)
+    ga = cv2.cvtColor(a, cv2.COLOR_BGR2GRAY).astype("int16")
+    gb = cv2.cvtColor(b, cv2.COLOR_BGR2GRAY).astype("int16")
+    h, w = ga.shape
+    best = None
+    for dy in range(-2, 3):
+        for dx in range(-2, 3):
+            ya, yb = max(0, dy), max(0, -dy)
+            xa, xb = max(0, dx), max(0, -dx)
+            hh, ww = h - abs(dy), w - abs(dx)
+            pa, pb = ga[ya:ya + hh, xa:xa + ww], gb[yb:yb + hh, xb:xb + ww]
+            n = int((((pa > 180) & (pb < 160)) | ((pb > 180) & (pa < 160))).sum())
+            best = n if best is None else min(best, n)
+    return best
+
+
+MVP_DIFF_MIN = 3                 # 筆畫有幾個點不一樣就算次數變了（5 種字型×上限 5/6/10/11 的所有 +1 變化最少 5 點；同畫面／雜訊／位移 0 點）
+
+
+def _region_changed(a, b, what=""):
+    n = _region_diff(a, b)
+    if n is None:
+        return None
+    try:
+        import cv2
+        import numpy as np
+        os.makedirs(rd.SHOT_DIR, exist_ok=True)
+        bb = cv2.resize(b, (a.shape[1], a.shape[0])) if a.shape != b.shape else b
+        both = np.vstack([a, np.full((3, a.shape[1], 3), 255, np.uint8), bb])
+        rd.imwrite(os.path.join(rd.SHOT_DIR, f"debug_次數前後_{what or 'mvp'}.png"),
+                   cv2.resize(both, None, fx=4, fy=4, interpolation=cv2.INTER_NEAREST))
+    except Exception:
+        pass
+    if what:
+        rd.step(f"{what} 數字那塊有 {n} 個點不一樣（{MVP_DIFF_MIN} 個以上算變了）")
+    return n >= MVP_DIFF_MIN
+
+
+def _mvp_fly(key):
+    if key:
+        pyautogui.press(key)
+    else:
+        pt = _mvp_point("mvp_fly_slot")
+        click_at(pt[0], pt[1], wait=0)
+
+
+def mvp_attempt(key, fight_secs=MVP_FIGHT_SECS, kinds=("mvp",)):
+    """飛一次王。使用者的做法：不認王的名字，靠遊戲的自動鎖定——飛到王旁邊，自動戰鬥會自己變藍。
+    關自動戰鬥 → 按蒼蠅翅膀 → 變藍＝找到王 → 等 fight_secs 秒 → 關自動戰鬥 → 看次數哪一種變了；
+    還有要找的（00 分 MVP、MINI 都要）就繼續飛（2026.12.03b；MINI 2026.12.03c）。
+    回傳 打到的種類 list；打不開面板之類的錯誤回傳 None。"""
+    targets = list(kinds)
+    before = _boss_read_counts(targets)
+    if before is None:
+        return None
+    if not _set_auto(False):
+        return None
+    killed = []
+    t0 = time.time()
+    wings = 0
+    blue = 0
+    while targets:
+        if time.time() - t0 > MVP_SEARCH_MAX * len(kinds) or wings >= MVP_MAX_WINGS * len(kinds):
+            rd.step(f"飛了 {wings} 次、{(time.time() - t0) / 60:.0f} 分鐘還沒打到 "
+                    + "、".join(BOSS_KINDS[k][0] for k in targets) + "，可能已經被別人打了")
+            break
+        wings += 1
+        rd.step(f"按 {key.upper() if key else '快捷列'}（蒼蠅翅膀）第 {wings} 次（找 "
+                + "、".join(BOSS_KINDS[k][0] for k in targets) + "）")
+        _mvp_fly(key)
+        rd.nap(MVP_WING_WAIT)
+        state = False
+        for _ in range(4):
+            state, _box = _auto_state()
+            if state:
+                break
+            time.sleep(0.4)
+        if not state:
+            rd.step("自動戰鬥沒有變藍，這裡沒有王" if state is False else "找不到自動戰鬥按鈕")
+            continue
+        blue += 1
+        rd.step(f"自動戰鬥自己變藍了 → 找到王，等 {fight_secs:g} 秒")
+        end = time.time() + fight_secs
+        while time.time() < end:
+            if rd.ABORT:
+                raise rd.Aborted()
+            time.sleep(0.5)
+        _set_auto(False)
+        after = _boss_read_counts(targets)
+        if after is None:
+            break
+        got = [k for k in targets if _region_changed(before.get(k), after.get(k), BOSS_KINDS[k][0])]
+        if got:
+            for k in got:
+                rd.step(f"{BOSS_KINDS[k][0]} 次數變了 → 這隻有算到")
+                killed.append(k)
+                targets.remove(k)
+            before = after
+            if targets:
+                rd.step("還要找 " + "、".join(BOSS_KINDS[k][0] for k in targets) + "，繼續飛")
+        else:
+            rd.step("次數都沒變（王可能還沒死、被搶了，或變藍是別的原因），繼續飛")
+        if targets and not _set_auto(False):
+            break
+    _set_auto(False)
+    if not killed and blue:
+        rd.step(f"自動戰鬥變藍過 {blue} 次，但次數都沒變")
+    return killed
+
+
+def _mvp_day(t=None):
+    """遊戲的「今天」：早上 6 點才換日。"""
+    t = time.time() if t is None else t
+    return time.strftime("%Y-%m-%d", time.localtime(t - MVP_RESET_HOUR * 3600))
+
+
+def boss_kills(kind, t=None):
+    sh = rd._read_json(rd.SHARED_CONFIG_PATH)
+    d = sh.get("boss_kills") or {}
+    if d.get("day") != _mvp_day(t):
+        old = sh.get("mvp_kills") or {}          # 舊版只記 MVP
+        return int(old.get("n", 0)) if kind == "mvp" and old.get("day") == _mvp_day(t) else 0
+    return int(d.get(kind, 0))
+
+
+def boss_set_kills(kind, n):
+    sh = rd._read_json(rd.SHARED_CONFIG_PATH)
+    d = sh.get("boss_kills") or {}
+    if d.get("day") != _mvp_day():
+        d = {"day": _mvp_day(), "mvp": boss_kills("mvp"), "mini": 0}
+    d[kind] = int(n)
+    sh["boss_kills"] = d
+    sh.pop("mvp_kills", None)
+    rd._write_json(rd.SHARED_CONFIG_PATH, sh)
+
+
+def mvp_kills():
+    return boss_kills("mvp")
+
+
+def mvp_set_kills(n):
+    boss_set_kills("mvp", n)
+
+
+def _slot_targets(t, kinds, now=None):
+    """這個時間點（整點或 30 分）要找哪幾種：那一分會出、而且那一天還沒打滿。"""
+    lt = time.localtime(t)
+    today = _mvp_day(now)
+    out = []
+    for k in kinds:
+        name, _d, minutes, _icon = BOSS_KINDS[k]
+        daily = boss_limit(k)
+        if lt.tm_min not in minutes:
+            continue
+        done = boss_kills(k) if _mvp_day(t) == today else 0       # 隔天早上 6 點歸零
+        if done < daily:
+            out.append(k)
+    return out
+
+
+def _mvp_next_slot(kinds, now=None):
+    """下一個要飛的 (時間, 要找的種類)：每 30 分一格往後找第一個有要找的。剛過一格 35 秒內按開始＝這一格。"""
+    now = time.time() if now is None else now
+    lt = time.localtime(now)
+    base = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, lt.tm_hour, 30 if lt.tm_min >= 30 else 0, 0, 0, 0, -1))
+    cand = base if now - base < MVP_DELAY + 30 else base + 1800
+    for _ in range(96):
+        tg = _slot_targets(cand, kinds, now)
+        if tg:
+            return cand + MVP_DELAY, tg
+        cand += 1800
+    return None, []
+
+
+def _kills_text(kinds):
+    return "、".join(f"{BOSS_KINDS[k][0]} {boss_kills(k)}/{boss_limit(k)}" for k in kinds)
+
+
+def mvp_run(hwnd, key="f3", test=False, fight_secs=MVP_FIGHT_SECS, kinds=("mvp",), limits=None):
+    """飛王：test=True 現在馬上飛一次；否則每個整點／30 分飛，打滿就不找那一種，按停止才結束。
+    limits：{種類: 一天上限}，使用者自己填（本尊有坐騎 6／11）。"""
+    kinds = [k for k in BOSS_KINDS if k in kinds]
+    BOSS_LIMITS.clear()
+    BOSS_LIMITS.update(limits or {})
+    home = rd.ACTIVE_PROFILE
+    rd.STEP_TIME = True
+    try:
+        kind = rd.kind_of(hwnd)
+        rd.use_profile(kind)
+        _load()
+        need = MVP_TEMPLATES + [BOSS_KINDS[k][3] for k in kinds]
+        lack = [t for t in need if not has(t)]
+        if not key and not _mvp_point("mvp_fly_slot"):
+            lack.append("快捷列蒼蠅翅膀那一格（或在飛王分頁填按鍵）")
+        if lack:
+            print(f"【{kind}】飛王還沒校正完：" + "、".join(lack) + "（校正頁「飛王（MVP）」那組）")
+            return
+        if not kinds:
+            print("MVP、MINI 至少要勾一個。")
+            return
+        label = rd.window_label(hwnd)
+        while True:
+            if test:
+                targets = [k for k in kinds if boss_kills(k) < boss_limit(k)] or list(kinds)
+            else:
+                nxt, targets = _mvp_next_slot(kinds)
+                if not nxt:
+                    print("今天都打滿了，而且找不到下一個時間。")
+                    return
+                print(f"\n{time.strftime('%H:%M:%S')}　今天 {_kills_text(kinds)}，下一次 "
+                      f"{time.strftime('%m/%d %H:%M:%S', time.localtime(nxt))} 飛（找 "
+                      + "、".join(BOSS_KINDS[k][0] for k in targets) + f"｜{label}）", flush=True)
+                while time.time() < nxt:
+                    if rd.ABORT:
+                        raise rd.Aborted()
+                    time.sleep(1.0)
+                targets = [k for k in targets if boss_kills(k) < boss_limit(k)]
+                if not targets:
+                    continue
+            print(f"\n──── {time.strftime('%H:%M:%S')}　飛王：找 " + "、".join(BOSS_KINDS[k][0] for k in targets)
+                  + f"（{label}｜今天 {_kills_text(kinds)}）────", flush=True)
+            orig = rd.remember_place(hwnd)
+            try:
+                _use(hwnd)
+                rd.normalize_window(hwnd)
+                r = mvp_attempt(key, fight_secs, targets)
+            except rd.Aborted:
+                try:
+                    _set_auto(False)
+                except Exception:
+                    pass
+                raise
+            finally:
+                try:
+                    rd.restore_place(hwnd, orig)
+                except Exception:
+                    pass
+            if r is None:
+                print(f"  {time.strftime('%H:%M:%S')} → ⚠ 出問題了，看上面的紀錄", flush=True)
+            else:
+                for k in r:
+                    boss_set_kills(k, boss_kills(k) + 1)
+                missed = [BOSS_KINDS[k][0] for k in targets if k not in r]
+                print(f"  {time.strftime('%H:%M:%S')} → "
+                      + ("✓ 打到 " + "、".join(BOSS_KINDS[k][0] for k in r) if r else "這次沒打到")
+                      + (f"（沒打到：{'、'.join(missed)}）" if r and missed else "")
+                      + f"｜今天 {_kills_text(kinds)}", flush=True)
+            if test:
+                return
+    except rd.Aborted:
+        print("\n已停止（按了停止／F12）。")
+    finally:
+        rd.STEP_TIME = False
+        rd.use_profile(home)
+        _load()
+
+
+# ---------------------------------------------------------------------------
 # 開帳號：用帳號切換的備份，一個一個開官方遊戲並進到遊戲（2026.11.23）
 # ---------------------------------------------------------------------------
 
@@ -1209,7 +1640,7 @@ def _acct_mod():
 OPEN_TEMPLATES = ["title_start.png", "charsel_start.png"]
 
 
-def open_accounts(plan, cols=0):
+def open_accounts(plan, cols=0, from_bottom=False):
     """plan = [(帳號名, 資料夾完整路徑, exe)]。每個帳號：放回登入資料 → 開那個資料夾的遊戲 →
     等視窗 → 標題「開始遊戲」→ 選本尊 → 進遊戲，**完全進到遊戲才換下一個**。
 
@@ -1298,7 +1729,7 @@ def open_accounts(plan, cols=0):
         if any(m.startswith("✓") or "沒進到遊戲" in m or "第 1 格是空的" in m for _, _, m in results):
             print("\n全部開完，自動排列視窗：", flush=True)
             try:
-                rd.arrange_windows(cols=cols, log=print)
+                rd.arrange_windows(cols=cols, log=print, from_bottom=from_bottom)
             except Exception as e:
                 print(f"  自動排列失敗：{e}（可以自己按「自動排列視窗」）")
     finally:
